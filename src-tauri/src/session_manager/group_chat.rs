@@ -1055,6 +1055,28 @@ impl SessionManager {
     Ok(snap)
   }
 
+  pub async fn update_prompt_injection_settings(
+    self: &Arc<Self>,
+    app: &AppHandle,
+    next: crate::storage::PromptInjectionSettings,
+  ) -> Result<ManagerSnapshot, String> {
+    let snap = {
+      let mut locked = self.inner.lock().await;
+      let prev = locked.store.settings.prompt_injection.clone();
+      locked.store.settings.prompt_injection = next;
+      if let Err(err) = locked.persist_metadata() {
+        locked.store.settings.prompt_injection = prev;
+        return Err(err);
+      }
+      self.mark_store_dirty();
+      Self::snapshot_from_locked(&locked)
+    };
+    self.emit_snapshot(app, &snap);
+    #[cfg(desktop)]
+    self.sync_desktop_webview_bridge_to_open_views(app).await;
+    Ok(snap)
+  }
+
   pub async fn resolve_desktop_approval_by_id(
     self: &Arc<Self>,
     app: &AppHandle,
@@ -4212,12 +4234,16 @@ impl SessionManager {
       .map(|m| m.content.as_str())
       .collect();
     let workflow_section =
-      if Self::should_inject_studio_workflow_prompt(cur_user_text, &recent_group_users) {
+      if locked.store.settings.prompt_injection.allows_studio_workflow()
+        && Self::should_inject_studio_workflow_prompt(cur_user_text, &recent_group_users)
+      {
         Some(Self::build_studio_workflow_prompt().to_string())
       } else {
         None
       };
-    let note_section = if locked.store.settings.ai_note_access_enabled {
+    let note_section = if locked.store.settings.ai_note_access_enabled
+      && locked.store.settings.prompt_injection.allows_note_index()
+    {
       Some(note_agent::build_note_index_prompt(&locked.store.notes))
     } else {
       None

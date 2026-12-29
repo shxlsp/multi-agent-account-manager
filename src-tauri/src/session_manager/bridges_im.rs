@@ -1083,7 +1083,9 @@ impl SessionManager {
       return None;
     }
     let locked = self.inner.lock().await;
-    if !locked.store.settings.ai_note_access_enabled {
+    if !locked.store.settings.ai_note_access_enabled
+      || !locked.store.settings.prompt_injection.allows_note_index()
+    {
       return None;
     }
     Some(note_agent::build_note_index_prompt(&locked.store.notes))

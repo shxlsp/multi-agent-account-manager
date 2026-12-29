@@ -453,6 +453,39 @@ pub fn default_computer_use_max_steps() -> u8 {
   0
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct PromptInjectionSettings {
+  #[serde(default)]
+  pub enabled: bool,
+  #[serde(default)]
+  pub desktop_control: bool,
+  #[serde(default)]
+  pub muse_context: bool,
+  #[serde(default)]
+  pub studio_workflow: bool,
+  #[serde(default)]
+  pub note_index: bool,
+}
+
+impl PromptInjectionSettings {
+  pub fn allows_desktop_control(&self) -> bool {
+    self.enabled && self.desktop_control
+  }
+
+  pub fn allows_muse_context(&self) -> bool {
+    self.enabled && self.muse_context
+  }
+
+  pub fn allows_studio_workflow(&self) -> bool {
+    self.enabled && self.studio_workflow
+  }
+
+  pub fn allows_note_index(&self) -> bool {
+    self.enabled && self.note_index
+  }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ComputerUseSettings {
@@ -810,6 +843,8 @@ pub struct AppSettings {
   #[serde(default)]
   pub computer_use: ComputerUseSettings,
   #[serde(default)]
+  pub prompt_injection: PromptInjectionSettings,
+  #[serde(default)]
   pub im_channels: Vec<ImChannelConfig>,
   #[serde(default)]
   pub mcp_servers: Vec<McpServerConfig>,
@@ -856,6 +891,7 @@ impl Default for AppSettings {
       webdav: WebDavConfig::default(),
       browser_bridge: BrowserBridgeConfig::default(),
       computer_use: ComputerUseSettings::default(),
+      prompt_injection: PromptInjectionSettings::default(),
       im_channels: Vec::new(),
       mcp_servers: Vec::new(),
       local_mcp: LocalMcpServerConfig::default(),
@@ -2711,6 +2747,14 @@ fn migrate_from_value(root: impl std::borrow::Borrow<Value>) -> Result<(Accounts
           normalize_local_brain_agent_keys(&settings.computer_use.local_brain_agent_keys);
       }
     }
+    if let Some(pi_val) = settings_obj
+      .get("promptInjection")
+      .or_else(|| settings_obj.get("prompt_injection"))
+    {
+      if let Ok(parsed_pi) = serde_json::from_value::<PromptInjectionSettings>(pi_val.clone()) {
+        settings.prompt_injection = parsed_pi;
+      }
+    }
     if let Some(mcp_arr) = settings_obj
       .get("mcpServers")
       .or_else(|| settings_obj.get("mcp_servers"))
@@ -4522,6 +4566,54 @@ mod tests {
     );
     let default_ser = serde_json::to_value(super::ComputerUseSettings::default()).expect("serialize default");
     assert!(default_ser.get("localBrainAgentKeys").is_none());
+  }
+
+  #[test]
+  fn prompt_injection_defaults_off_and_master_switch_gates_all() {
+    let pi = super::PromptInjectionSettings::default();
+    assert!(!pi.enabled);
+    assert!(!pi.allows_desktop_control());
+    assert!(!pi.allows_muse_context());
+    assert!(!pi.allows_studio_workflow());
+    assert!(!pi.allows_note_index());
+
+    let val = json!({
+      "version": STORE_VERSION,
+      "accounts": [],
+      "settings": {
+        "promptInjection": {
+          "enabled": false,
+          "desktopControl": true,
+          "museContext": true,
+          "studioWorkflow": true,
+          "noteIndex": true
+        }
+      }
+    });
+    let (store, _) = migrate_from_value(val).expect("migrate promptInjection");
+    assert!(!store.settings.prompt_injection.allows_desktop_control());
+    assert!(!store.settings.prompt_injection.allows_muse_context());
+    assert!(!store.settings.prompt_injection.allows_studio_workflow());
+    assert!(!store.settings.prompt_injection.allows_note_index());
+
+    let val_on = json!({
+      "version": STORE_VERSION,
+      "accounts": [],
+      "settings": {
+        "promptInjection": {
+          "enabled": true,
+          "desktopControl": true,
+          "museContext": false,
+          "studioWorkflow": true,
+          "noteIndex": false
+        }
+      }
+    });
+    let (store_on, _) = migrate_from_value(val_on).expect("migrate promptInjection enabled");
+    assert!(store_on.settings.prompt_injection.allows_desktop_control());
+    assert!(!store_on.settings.prompt_injection.allows_muse_context());
+    assert!(store_on.settings.prompt_injection.allows_studio_workflow());
+    assert!(!store_on.settings.prompt_injection.allows_note_index());
   }
 
   #[test]

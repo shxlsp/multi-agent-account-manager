@@ -51,6 +51,8 @@ if (typeof window !== "undefined") {
   });
 }
 import "./styles.css";
+import "./ui/design-system.css";
+import { initUiComponents } from "./ui/components";
 import {
   attachLiquidLens,
   animateModalMorphClose,
@@ -11492,6 +11494,149 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
         <input id="modal-ai-note-access-checkbox" class="setting-checkbox" type="checkbox" data-ai-note-access-toggle="1" ${state.settings.aiNoteAccessEnabled ? "checked" : ""} ${saving ? "disabled" : ""} />
       </label>
       <div class="modal-hint">${tHtml("开启后，所有单聊与群聊成员可自动新建/追加/读取笔记；改写或删除整篇笔记前仍需你点击确认。")}</div>
+      ${(() => {
+        const pi = state.settings.promptInjection ?? {
+          enabled: false,
+          desktopControl: false,
+          museContext: false,
+          studioWorkflow: false,
+          noteIndex: false,
+        };
+        const subKeys = ["desktopControl", "museContext", "studioWorkflow", "noteIndex"] as const;
+        const activeCount = subKeys.reduce((acc, k) => acc + (pi[k] ? 1 : 0), 0);
+        const statusCls = !pi.enabled ? "" : activeCount > 0 ? "is-on" : "is-standby";
+        const statusText = !pi.enabled
+          ? t("已关闭")
+          : activeCount > 0
+            ? t("已启用 {0}/4", String(activeCount))
+            : t("未选子项");
+        const masterSub = !pi.enabled
+          ? t("关闭状态：不会向 Muse 或协议对话注入任何额外提示词")
+          : activeCount > 0
+            ? t("已生效：仅注入下方已开启的协议与上下文")
+            : t("总开关已开，请至少启用一个下方子项");
+        const noteReady = Boolean(state.settings.aiNoteAccessEnabled);
+        return `
+      <div class="pi-card ${pi.enabled ? "is-enabled" : ""}" id="pi-control-card" data-pi-card="1">
+        <label class="pi-card-header" for="modal-pi-enabled-checkbox">
+          <div class="pi-head-main">
+            <span class="pi-head-icon" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                <path d="m9 12 2 2 4-4"/>
+              </svg>
+            </span>
+            <div class="pi-head-text">
+              <div class="pi-head-title-row">
+                <span class="pi-head-title">${tHtml("额外 Prompt 注入")}</span>
+                <span class="pi-status-pill ${statusCls}" data-pi-status-pill="1">
+                  <span class="pi-status-dot"></span>
+                  <span data-pi-status-text="1">${escapeHtml(statusText)}</span>
+                </span>
+              </div>
+              <span class="pi-head-sub" data-pi-head-sub="1">${escapeHtml(masterSub)}</span>
+            </div>
+          </div>
+          <div class="pi-head-actions">
+            <button type="button" class="pi-quick-btn" data-pi-batch="toggle" ${saving ? "disabled" : ""}>${escapeHtml(activeCount < 4 ? t("全开") : t("全关"))}</button>
+            <span class="pi-switch is-master">
+              <input id="modal-pi-enabled-checkbox" class="pi-switch-input" type="checkbox" role="switch" data-prompt-injection-toggle="enabled" ${pi.enabled ? "checked" : ""} ${saving ? "disabled" : ""} />
+              <span class="pi-switch-track" aria-hidden="true"></span>
+            </span>
+          </div>
+        </label>
+        <div class="pi-divider"></div>
+        <div class="pi-sublist" data-pi-sublist="1">
+          <label class="pi-subrow ${pi.desktopControl ? "is-active" : ""}" for="modal-pi-desktop-checkbox" data-pi-row="desktopControl">
+            <div class="pi-subrow-main">
+              <span class="pi-sub-icon" aria-hidden="true">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="2" y="3" width="20" height="14" rx="2"/>
+                  <path d="M8 21h8M12 17v4"/>
+                </svg>
+              </span>
+              <div class="pi-sub-text">
+                <div class="pi-sub-title-line">
+                  <span class="pi-sub-title">${tHtml("电脑控制协议")}</span>
+                  <span class="pi-code-tag">diehao-desktop</span>
+                </div>
+                <span class="pi-sub-desc">${tHtml("允许对话与 WebView 注入本地/远程桌面操控指令")}</span>
+              </div>
+            </div>
+            <span class="pi-switch">
+              <input id="modal-pi-desktop-checkbox" class="pi-switch-input" type="checkbox" role="switch" data-prompt-injection-toggle="desktopControl" ${pi.desktopControl ? "checked" : ""} ${saving || !pi.enabled ? "disabled" : ""} />
+              <span class="pi-switch-track" aria-hidden="true"></span>
+            </span>
+          </label>
+          <label class="pi-subrow ${pi.museContext ? "is-active" : ""}" for="modal-pi-muse-ctx-checkbox" data-pi-row="museContext">
+            <div class="pi-subrow-main">
+              <span class="pi-sub-icon" aria-hidden="true">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+                </svg>
+              </span>
+              <div class="pi-sub-text">
+                <div class="pi-sub-title-line">
+                  <span class="pi-sub-title">${tHtml("Muse 直连上下文")}</span>
+                  <span class="pi-code-tag">${tHtml("最多 6 条")}</span>
+                </div>
+                <span class="pi-sub-desc">${tHtml("发送时自动拼接当前会话近期历史消息")}</span>
+              </div>
+            </div>
+            <span class="pi-switch">
+              <input id="modal-pi-muse-ctx-checkbox" class="pi-switch-input" type="checkbox" role="switch" data-prompt-injection-toggle="museContext" ${pi.museContext ? "checked" : ""} ${saving || !pi.enabled ? "disabled" : ""} />
+              <span class="pi-switch-track" aria-hidden="true"></span>
+            </span>
+          </label>
+          <label class="pi-subrow ${pi.studioWorkflow ? "is-active" : ""}" for="modal-pi-workflow-checkbox" data-pi-row="studioWorkflow">
+            <div class="pi-subrow-main">
+              <span class="pi-sub-icon" aria-hidden="true">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="3" width="6" height="6" rx="1.5"/>
+                  <rect x="15" y="15" width="6" height="6" rx="1.5"/>
+                  <path d="M9 6h3a2 2 0 0 1 2 2v8a2 2 0 0 0 2 2h-1"/>
+                </svg>
+              </span>
+              <div class="pi-sub-text">
+                <div class="pi-sub-title-line">
+                  <span class="pi-sub-title">${tHtml("创意工作台协议")}</span>
+                  <span class="pi-code-tag">diehao-workflow</span>
+                </div>
+                <span class="pi-sub-desc">${tHtml("提及画布、工作流、图生视频等关键词时触发")}</span>
+              </div>
+            </div>
+            <span class="pi-switch">
+              <input id="modal-pi-workflow-checkbox" class="pi-switch-input" type="checkbox" role="switch" data-prompt-injection-toggle="studioWorkflow" ${pi.studioWorkflow ? "checked" : ""} ${saving || !pi.enabled ? "disabled" : ""} />
+              <span class="pi-switch-track" aria-hidden="true"></span>
+            </span>
+          </label>
+          <label class="pi-subrow ${pi.noteIndex ? "is-active" : ""}" for="modal-pi-note-index-checkbox" data-pi-row="noteIndex">
+            <div class="pi-subrow-main">
+              <span class="pi-sub-icon" aria-hidden="true">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>
+                </svg>
+              </span>
+              <div class="pi-sub-text">
+                <div class="pi-sub-title-line">
+                  <span class="pi-sub-title">${tHtml("全局笔记本索引")}</span>
+                  ${!noteReady ? `<span class="pi-dep-badge" data-pi-note-dep="1">${tHtml("需先开启笔记本权限")}</span>` : ""}
+                </div>
+                <span class="pi-sub-desc">${tHtml("自动附带笔记目录摘要，便于 AI 检索与引用")}</span>
+              </div>
+            </div>
+            <span class="pi-switch">
+              <input id="modal-pi-note-index-checkbox" class="pi-switch-input" type="checkbox" role="switch" data-prompt-injection-toggle="noteIndex" ${pi.noteIndex ? "checked" : ""} ${saving || !pi.enabled ? "disabled" : ""} />
+              <span class="pi-switch-track" aria-hidden="true"></span>
+            </span>
+          </label>
+        </div>
+        <div class="pi-error-toast" data-pi-error="1" hidden></div>
+        <div class="pi-card-footer">
+          <span data-pi-footer-tip="1">${escapeHtml(!pi.enabled ? t("默认全部关闭 · 开启总开关后可按需单独启用") : t("改动即时生效，并自动同步至已打开的 WebView"))}</span>
+        </div>
+      </div>`;
+      })()}
       ${!isMobile ? `
       <label class="setting-row" for="modal-isolate-proxy-checkbox">
         <span class="setting-label">${tHtml("同代理仅保活当前账号（防多号同 IP 限流）")}</span>
@@ -30984,6 +31129,152 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       }
     });
   });
+  const applyPromptInjectionCardDom = (
+    card: HTMLElement,
+    pi: {
+      enabled: boolean;
+      desktopControl: boolean;
+      museContext: boolean;
+      studioWorkflow: boolean;
+      noteIndex: boolean;
+    }
+  ) => {
+    const subKeys = ["desktopControl", "museContext", "studioWorkflow", "noteIndex"] as const;
+    const activeCount = subKeys.reduce((acc, k) => acc + (pi[k] ? 1 : 0), 0);
+    card.classList.toggle("is-enabled", pi.enabled);
+    const pill = card.querySelector<HTMLElement>("[data-pi-status-pill]");
+    const statusTxt = card.querySelector<HTMLElement>("[data-pi-status-text]");
+    const headSub = card.querySelector<HTMLElement>("[data-pi-head-sub]");
+    const footerTip = card.querySelector<HTMLElement>("[data-pi-footer-tip]");
+    const batchBtn = card.querySelector<HTMLButtonElement>("[data-pi-batch]");
+    if (pill) {
+      pill.classList.toggle("is-on", pi.enabled && activeCount > 0);
+      pill.classList.toggle("is-standby", pi.enabled && activeCount === 0);
+    }
+    if (statusTxt) {
+      statusTxt.textContent = !pi.enabled
+        ? t("已关闭")
+        : activeCount > 0
+          ? t("已启用 {0}/4", String(activeCount))
+          : t("未选子项");
+    }
+    if (headSub) {
+      headSub.textContent = !pi.enabled
+        ? t("关闭状态：不会向 Muse 或协议对话注入任何额外提示词")
+        : activeCount > 0
+          ? t("已生效：仅注入下方已开启的协议与上下文")
+          : t("总开关已开，请至少启用一个下方子项");
+    }
+    if (footerTip) {
+      footerTip.textContent = !pi.enabled
+        ? t("默认全部关闭 · 开启总开关后可按需单独启用")
+        : t("改动即时生效，并自动同步至已打开的 WebView");
+    }
+    if (batchBtn) {
+      batchBtn.textContent = activeCount < 4 ? t("全开") : t("全关");
+    }
+    const masterInput = card.querySelector<HTMLInputElement>('[data-prompt-injection-toggle="enabled"]');
+    if (masterInput) masterInput.checked = pi.enabled;
+    subKeys.forEach((k) => {
+      const inp = card.querySelector<HTMLInputElement>(`[data-prompt-injection-toggle="${k}"]`);
+      const row = card.querySelector<HTMLElement>(`[data-pi-row="${k}"]`);
+      if (inp) {
+        inp.checked = pi[k];
+        inp.disabled = !pi.enabled;
+      }
+      if (row) {
+        row.classList.toggle("is-active", pi[k]);
+      }
+    });
+  };
+  const persistPromptInjectionCard = async (
+    card: HTMLElement,
+    next: {
+      enabled: boolean;
+      desktopControl: boolean;
+      museContext: boolean;
+      studioWorkflow: boolean;
+      noteIndex: boolean;
+    },
+    prev: {
+      enabled: boolean;
+      desktopControl: boolean;
+      museContext: boolean;
+      studioWorkflow: boolean;
+      noteIndex: boolean;
+    }
+  ) => {
+    const errEl = card.querySelector<HTMLElement>("[data-pi-error]");
+    if (errEl) {
+      errEl.hidden = true;
+      errEl.textContent = "";
+    }
+    applyPromptInjectionCardDom(card, next);
+    card.classList.add("is-saving");
+    try {
+      snapshot = await invoke<ManagerSnapshot>("update_prompt_injection_settings", {
+        settings: next,
+      });
+    } catch (err) {
+      applyPromptInjectionCardDom(card, prev);
+      if (errEl) {
+        errEl.textContent = String(err);
+        errEl.hidden = false;
+      }
+    } finally {
+      card.classList.remove("is-saving");
+    }
+  };
+  document.querySelectorAll<HTMLInputElement>("[data-prompt-injection-toggle]").forEach((cb) => {
+    cb.addEventListener("change", () => {
+      const card = cb.closest<HTMLElement>("[data-pi-card]");
+      const field = cb.dataset.promptInjectionToggle as
+        | "enabled"
+        | "desktopControl"
+        | "museContext"
+        | "studioWorkflow"
+        | "noteIndex"
+        | undefined;
+      if (!card || !field) return;
+      const cur = snapshot?.settings.promptInjection;
+      const prev = {
+        enabled: cur?.enabled ?? false,
+        desktopControl: cur?.desktopControl ?? false,
+        museContext: cur?.museContext ?? false,
+        studioWorkflow: cur?.studioWorkflow ?? false,
+        noteIndex: cur?.noteIndex ?? false,
+      };
+      const next = { ...prev, [field]: cb.checked };
+      void persistPromptInjectionCard(card, next, prev);
+    });
+  });
+  document.querySelectorAll<HTMLButtonElement>("[data-pi-batch]").forEach((btn) => {
+    btn.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const card = btn.closest<HTMLElement>("[data-pi-card]");
+      if (!card) return;
+      const cur = snapshot?.settings.promptInjection;
+      const prev = {
+        enabled: cur?.enabled ?? false,
+        desktopControl: cur?.desktopControl ?? false,
+        museContext: cur?.museContext ?? false,
+        studioWorkflow: cur?.studioWorkflow ?? false,
+        noteIndex: cur?.noteIndex ?? false,
+      };
+      if (!prev.enabled) return;
+      const subKeys = ["desktopControl", "museContext", "studioWorkflow", "noteIndex"] as const;
+      const turnOn = subKeys.some((k) => !prev[k]);
+      const next = {
+        enabled: true,
+        desktopControl: turnOn,
+        museContext: turnOn,
+        studioWorkflow: turnOn,
+        noteIndex: turnOn,
+      };
+      void persistPromptInjectionCard(card, next, prev);
+    });
+  });
   document.querySelectorAll<HTMLButtonElement>("[data-ai-note-open]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const nid = btn.dataset.aiNoteOpen;
@@ -33781,4 +34072,5 @@ function bindImChannelEvents(): void {
     return false;
   };
 
+initUiComponents();
 void bootstrap();

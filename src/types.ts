@@ -322,6 +322,14 @@ export interface LocalGatewayPoolTestResult {
   error?: string | null;
 }
 
+export interface PromptInjectionSettings {
+  enabled: boolean;
+  desktopControl: boolean;
+  museContext: boolean;
+  studioWorkflow: boolean;
+  noteIndex: boolean;
+}
+
 export interface AppSettings {
   minimizeToTray: boolean;
   preventSleep?: boolean;
@@ -343,6 +351,7 @@ export interface AppSettings {
   replySoundCustomDataUrl?: string | null;
   notifyOnlyWhenBackground?: boolean;
   aiNoteAccessEnabled?: boolean;
+  promptInjection?: PromptInjectionSettings;
   relayProxy?: RelayProxyConfig;
   webdav?: WebDavConfig;
   browserBridge?: BrowserBridgeConfig;

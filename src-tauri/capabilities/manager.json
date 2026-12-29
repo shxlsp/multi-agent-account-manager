@@ -175,6 +175,7 @@
     "allow-check-desktop-control-permissions",
     "allow-open-desktop-permission-settings",
     "allow-update-computer-use-settings",
+    "allow-update-prompt-injection-settings",
     "allow-stop-desktop-control",
     "allow-resolve-desktop-approval",
     "allow-get-local-mcp-status",

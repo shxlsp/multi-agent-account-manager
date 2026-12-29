@@ -41,7 +41,7 @@ use storage::{
   AccountKey, BrowserBridgeStatus, ComputerUseSettings, ExternalAgentKind,
   GroupMemberRole, GroupSharedSkill, GroupWorkflowMode, ImChannelConfig, ImChannelRuntimeStatus,
   ImWechatQrPollResult, ImWechatQrStartResult, LocalMcpStatus, McpServerConfig, McpToolTestResult,
-  SubscriptionNode,
+  PromptInjectionSettings, SubscriptionNode,
 };
 use sync_bundle::{
   CloudSyncConfigQrResult, CloudSyncPushResult, CloudSyncRequestConfig, CloudSyncTestResult,
@@ -3452,6 +3452,19 @@ async fn update_computer_use_settings(
 }
 
 #[tauri::command]
+async fn update_prompt_injection_settings(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  settings: PromptInjectionSettings,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以修改提示词注入设置".to_string());
+  }
+  mgr.update_prompt_injection_settings(&app, settings).await
+}
+
+#[tauri::command]
 async fn stop_desktop_control(
   app: AppHandle,
   webview: tauri::Webview,
@@ -4505,6 +4518,7 @@ pub fn run() {
       get_desktop_queue_status,
       open_desktop_permission_settings,
       update_computer_use_settings,
+      update_prompt_injection_settings,
       stop_desktop_control,
       resolve_desktop_approval,
       get_local_mcp_status,

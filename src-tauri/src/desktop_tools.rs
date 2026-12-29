@@ -281,6 +281,15 @@ pub fn build_webview_desktop_bridge_js(
   remote_hosts: &[(String, String, String)],
   is_desktop: bool,
 ) -> String {
+  build_webview_desktop_bridge_js_with_hint(local_os, remote_hosts, is_desktop, false)
+}
+
+pub fn build_webview_desktop_bridge_js_with_hint(
+  local_os: Option<&str>,
+  remote_hosts: &[(String, String, String)],
+  is_desktop: bool,
+  include_protocol_hint: bool,
+) -> String {
   let mut host_items: Vec<Value> = Vec::new();
   if let Some(os) = local_os {
     host_items.push(json!({ "id": "__local__", "name": "本机", "platform": os }));
@@ -289,7 +298,11 @@ pub fn build_webview_desktop_bridge_js(
     host_items.push(json!({ "id": id, "name": name, "platform": plat }));
   }
   let hosts_json = serde_json::to_string(&host_items).unwrap_or_else(|_| "[]".to_string());
-  let protocol_hint = build_desktop_control_prompt_with_hosts(local_os, remote_hosts);
+  let protocol_hint = if include_protocol_hint {
+    build_desktop_control_prompt_with_hosts(local_os, remote_hosts)
+  } else {
+    String::new()
+  };
   let protocol_json = serde_json::to_string(&protocol_hint).unwrap_or_else(|_| "\"\"".to_string());
   let desktop_flag = if is_desktop { "true" } else { "false" };
   format!(
@@ -791,6 +804,7 @@ pub fn build_webview_desktop_bridge_js(
     }}
 
     window.__diehaoInjectProtocolHint = function() {{
+      if (!window.__diehaoDesktopProtocolHint) return false;
       var inp = findChatInput();
       if (!inp) return false;
       var curVal = (inp.value || inp.textContent || '').trim();

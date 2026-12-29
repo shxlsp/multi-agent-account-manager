@@ -2527,10 +2527,12 @@ impl SessionManager {
         } else {
           None
         };
-        let bridge_js = crate::desktop_tools::build_webview_desktop_bridge_js(
+        let include_protocol_hint = locked.store.settings.prompt_injection.allows_desktop_control();
+        let bridge_js = crate::desktop_tools::build_webview_desktop_bridge_js_with_hint(
           local_os,
           &remote_hosts,
           true,
+          include_protocol_hint,
         );
         (
           Self::resolve_account_effective_proxy(&locked.store, account)?,

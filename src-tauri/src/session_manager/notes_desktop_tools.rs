@@ -940,6 +940,9 @@ impl SessionManager {
   }
 
   pub(super) fn build_context_desktop_prompt(locked: &InnerState) -> Option<String> {
+    if !locked.store.settings.prompt_injection.allows_desktop_control() {
+      return None;
+    }
     let local_os = if cfg!(desktop) && locked.store.settings.computer_use.enabled {
       Some(if cfg!(target_os = "macos") {
         "macOS"
@@ -1798,11 +1801,16 @@ impl SessionManager {
     };
 
     self.emit_snapshot(app, &prep.4);
-    let cu_prefix = {
+    let (cu_prefix, allow_muse_ctx) = {
       let locked = self.inner.lock().await;
-      Self::build_context_desktop_prompt(&locked).unwrap_or_default()
+      (
+        Self::build_context_desktop_prompt(&locked).unwrap_or_default(),
+        locked.store.settings.prompt_injection.allows_muse_context(),
+      )
     };
-    let effective_followup = if key.provider_id.is_muse() || crate::storage::is_local_brain_channel_key(&key) {
+    let effective_followup = if (key.provider_id.is_muse() && allow_muse_ctx)
+      || crate::storage::is_local_brain_channel_key(&key)
+    {
       Self::build_muse_direct_prompt(&prep.3, &followup_prompt).unwrap_or(followup_prompt)
     } else {
       followup_prompt
@@ -1837,11 +1845,12 @@ impl SessionManager {
     self: &Arc<Self>,
     app: &AppHandle,
   ) {
-    let (local_enabled, remote_hosts) = {
+    let (local_enabled, remote_hosts, include_protocol_hint) = {
       let locked = self.inner.lock().await;
       (
         locked.store.settings.computer_use.enabled,
         Self::collect_online_remote_control_hosts(&locked),
+        locked.store.settings.prompt_injection.allows_desktop_control(),
       )
     };
     let os_label = if cfg!(target_os = "macos") {
@@ -1860,7 +1869,11 @@ impl SessionManager {
       host_items.push(serde_json::json!({ "id": id, "name": name, "platform": plat }));
     }
     let hosts_json = serde_json::to_string(&host_items).unwrap_or_else(|_| "[]".to_string());
-    let hint = crate::desktop_tools::build_desktop_control_prompt_with_hosts(local_os, &remote_hosts);
+    let hint = if include_protocol_hint {
+      crate::desktop_tools::build_desktop_control_prompt_with_hosts(local_os, &remote_hosts)
+    } else {
+      String::new()
+    };
     let hint_json = serde_json::to_string(&hint).unwrap_or_else(|_| "\"\"".to_string());
     let script = format!(
       "(() => {{ try {{ if (typeof window.__diehaoUpdateHosts === 'function') window.__diehaoUpdateHosts({hosts_json}, {hint_json}); }} catch (_) {{}} }})();"

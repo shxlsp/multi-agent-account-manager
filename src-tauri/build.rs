@@ -168,6 +168,7 @@ const APP_COMMANDS: &[&str] = &[
   "check_desktop_control_permissions",
   "open_desktop_permission_settings",
   "update_computer_use_settings",
+  "update_prompt_injection_settings",
   "stop_desktop_control",
   "resolve_desktop_approval",
   "get_local_mcp_status",

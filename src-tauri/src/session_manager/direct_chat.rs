@@ -2022,14 +2022,23 @@ impl SessionManager {
         } else {
           content.as_str()
         };
-        Self::build_muse_direct_prompt(&locked.store.cue_direct_chats[pos].messages, base_p)
-          .or_else(|| {
-            if content.is_empty() && !atts.is_empty() {
-              Some(base_p.to_string())
-            } else {
-              None
-            }
-          })
+        let allow_ctx = if key.provider_id.is_muse() {
+          locked.store.settings.prompt_injection.allows_muse_context()
+        } else {
+          true
+        };
+        if allow_ctx {
+          Self::build_muse_direct_prompt(&locked.store.cue_direct_chats[pos].messages, base_p)
+        } else {
+          None
+        }
+        .or_else(|| {
+          if content.is_empty() && !atts.is_empty() {
+            Some(base_p.to_string())
+          } else {
+            None
+          }
+        })
       } else if key.provider_id.is_cue() {
         active_cue_agent
           .as_ref()
@@ -2045,7 +2054,9 @@ impl SessionManager {
         .take(2)
         .map(|m| m.content.as_str())
         .collect();
-      if Self::should_inject_studio_workflow_prompt(&content, &recent_user_texts) {
+      if locked.store.settings.prompt_injection.allows_studio_workflow()
+        && Self::should_inject_studio_workflow_prompt(&content, &recent_user_texts)
+      {
         let wf_prefix = Self::build_studio_workflow_prompt();
         let base_user = ctx_prompt.take().unwrap_or_else(|| {
           if content.is_empty() && !atts.is_empty() {
@@ -2056,7 +2067,9 @@ impl SessionManager {
         });
         ctx_prompt = Some(format!("{wf_prefix}\n\n{base_user}"));
       }
-      if locked.store.settings.ai_note_access_enabled {
+      if locked.store.settings.ai_note_access_enabled
+        && locked.store.settings.prompt_injection.allows_note_index()
+      {
         let note_prefix = note_agent::build_note_index_prompt(&locked.store.notes);
         let base_user = ctx_prompt.take().unwrap_or_else(|| {
           if content.is_empty() && !atts.is_empty() {
@@ -3870,14 +3883,23 @@ impl SessionManager {
         } else {
           prompt.as_str()
         };
-        Self::build_muse_direct_prompt(&locked.store.cue_direct_chats[pos].messages[..msg_idx], base_p)
-          .or_else(|| {
-            if prompt.is_empty() && !retry_atts.is_empty() {
-              Some(base_p.to_string())
-            } else {
-              None
-            }
-          })
+        let allow_ctx = if key.provider_id.is_muse() {
+          locked.store.settings.prompt_injection.allows_muse_context()
+        } else {
+          true
+        };
+        if allow_ctx {
+          Self::build_muse_direct_prompt(&locked.store.cue_direct_chats[pos].messages[..msg_idx], base_p)
+        } else {
+          None
+        }
+        .or_else(|| {
+          if prompt.is_empty() && !retry_atts.is_empty() {
+            Some(base_p.to_string())
+          } else {
+            None
+          }
+        })
       } else if key.provider_id.is_cue() {
         cue_role_prof
           .as_ref()
@@ -3892,7 +3914,9 @@ impl SessionManager {
         .take(2)
         .map(|m| m.content.as_str())
         .collect();
-      if Self::should_inject_studio_workflow_prompt(&prompt, &retry_recent_user_texts) {
+      if locked.store.settings.prompt_injection.allows_studio_workflow()
+        && Self::should_inject_studio_workflow_prompt(&prompt, &retry_recent_user_texts)
+      {
         let wf_prefix = Self::build_studio_workflow_prompt();
         let base_user = ctx_prompt.take().unwrap_or_else(|| {
           if prompt.is_empty() && !retry_atts.is_empty() {
@@ -3903,7 +3927,9 @@ impl SessionManager {
         });
         ctx_prompt = Some(format!("{wf_prefix}\n\n{base_user}"));
       }
-      if locked.store.settings.ai_note_access_enabled {
+      if locked.store.settings.ai_note_access_enabled
+        && locked.store.settings.prompt_injection.allows_note_index()
+      {
         let note_prefix = note_agent::build_note_index_prompt(&locked.store.notes);
         let base_user = ctx_prompt.take().unwrap_or_else(|| {
           if prompt.is_empty() && !retry_atts.is_empty() {
